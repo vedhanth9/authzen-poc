@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AuthZEN POC Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #f1f5f9; color: #1e293b; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; }
+  h1 { color: #4f46e5; padding: 16px 20px 8px; font-size: 20px; letter-spacing: 1px; }
+  h1 span { color: #94a3b8; font-size: 13px; font-weight: normal; margin-left: 8px; }
+  .row { display: flex; gap: 12px; padding: 0 12px 12px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; flex: 1; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .card h3 { color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .stat-val { font-size: 32px; font-weight: bold; color: #1e293b; }
+  .stat-label { color: #94a3b8; font-size: 11px; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { color: #94a3b8; font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid #e2e8f0; font-size: 11px; }
+  td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; color: #334155; white-space: nowrap; overflow: hidden; max-width: 140px; text-overflow: ellipsis; }
+  .allow { color: #16a34a; }
+  .deny  { color: #dc2626; }
+  .row-allow td { background: rgba(22,163,74,0.05); }
+  .row-deny  td { background: rgba(220,38,38,0.05); }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .badge-allow { background: #dcfce7; color: #16a34a; }
+  .badge-deny  { background: #fee2e2; color: #dc2626; }
+  .badge-policy { background: #ede9fe; color: #6d28d9; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .dot-green { background: #16a34a; }
+  .dot-red   { background: #dc2626; }
+  .caep-entry { padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 12px; }
+  .caep-revoked { color: #dc2626; }
+  .caep-change  { color: #d97706; }
+  .caep-device  { color: #ea580c; }
+  .controls { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; margin: 0 12px 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .controls h3 { color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  button { padding: 6px 14px; border-radius: 5px; border: none; cursor: pointer; font-size: 12px; font-weight: 500; transition: opacity 0.15s; }
+  button:hover { opacity: 0.85; }
+  .btn-blue   { background: #3b82f6; color: #fff; }
+  .btn-green  { background: #16a34a; color: #fff; }
+  .btn-red    { background: #dc2626; color: #fff; }
+  .btn-purple { background: #7c3aed; color: #fff; }
+  .btn-amber  { background: #d97706; color: #fff; }
+  pre#response { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; margin-top: 8px; font-size: 11px; color: #166534; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .stat-row { display: flex; gap: 12px; padding: 0 12px 12px; }
+  .stat-card { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .effect-allow { color: #16a34a; font-weight: 600; }
+  .effect-deny  { color: #dc2626; font-weight: 600; }
+  .trat-cell { font-family: monospace; font-size: 10px; color: #6d28d9; }
+  .ts { color: #94a3b8; font-size: 11px; }
+  #auto-refresh { color: #16a34a; font-size: 11px; margin-left: 8px; }
+</style>
+</head>
+<body>
+<h1>AuthZEN / CAEP / TraT POC <span id="auto-refresh">● live</span></h1>
+
+<!-- DEMO CONTROLS -->
+<div class="controls">
+  <h3>Demo Controls</h3>
+  <div class="btn-group">
+    <button class="btn-blue"   onclick="createSession('alice')">Create Session — Alice</button>
+    <button class="btn-blue"   onclick="createSession('bob')">Create Session — Bob</button>
+    <button class="btn-blue"   onclick="createSession('charlie')">Create Session — Charlie</button>
+  </div>
+  <div class="btn-group">
+    <button class="btn-red"    onclick="revokeUser('alice')">🔴 Revoke Alice</button>
+    <button class="btn-red"    onclick="revokeUser('bob')">🔴 Revoke Bob</button>
+    <button class="btn-red"    onclick="revokeUser('charlie')">🔴 Revoke Charlie</button>
+  </div>
+  <div class="btn-group">
+    <button class="btn-green"  onclick="createOrder('alice')">POST Order — Alice (MANAGER, should ALLOW)</button>
+    <button class="btn-amber"  onclick="createOrder('bob')">POST Order — Bob (ANALYST, should DENY)</button>
+    <button class="btn-green"  onclick="readOrders('alice')">GET Orders — Alice</button>
+    <button class="btn-green"  onclick="readOrders('bob')">GET Orders — Bob (ANALYST, should ALLOW)</button>
+  </div>
+  <div class="btn-group">
+    <button class="btn-purple" onclick="readInventory('alice')">GET Inventory — Alice</button>
+    <button class="btn-purple" onclick="readInventory('bob')">GET Inventory — Bob</button>
+    <button class="btn-amber"  onclick="createOrder('charlie')">POST Order — Charlie (SUSPENDED, should DENY)</button>
+  </div>
+  <pre id="response">← Click a button to see the response here</pre>
+</div>
+
+<!-- STAT CARDS -->
+<div class="stat-row" id="stats">
+  <div class="stat-card"><div class="stat-val" id="s-total">—</div><div class="stat-label">Total Requests</div></div>
+  <div class="stat-card"><div class="stat-val allow" id="s-allow">—</div><div class="stat-label">Allows</div></div>
+  <div class="stat-card"><div class="stat-val deny"  id="s-deny">—</div><div class="stat-label">Denies</div></div>
+  <div class="stat-card"><div class="stat-val" id="s-sessions" style="color:#6d28d9">—</div><div class="stat-label">Active Sessions</div></div>
+</div>
+
+<!-- ROW 2: PDP Decisions | CAEP Events | Sessions -->
+<div class="row">
+  <div class="card" style="flex:2">
+    <h3>Recent PDP Decisions</h3>
+    <table><thead><tr><th>Time</th><th>User</th><th>Resource</th><th>Action</th><th>Decision</th><th>Policy</th><th>TxnID</th></tr></thead>
+    <tbody id="decisions-body"></tbody></table>
+  </div>
+  <div class="card" style="flex:1">
+    <h3>CAEP Events</h3>
+    <div id="caep-feed"></div>
+  </div>
+  <div class="card" style="flex:1">
+    <h3>Active Sessions</h3>
+    <table><thead><tr><th>User</th><th>Session</th><th>Status</th></tr></thead>
+    <tbody id="sessions-body"></tbody></table>
+  </div>
+</div>
+
+<!-- ROW 3: Gateway Request Log | Policies -->
+<div class="row">
+  <div class="card" style="flex:3">
+    <h3>Gateway Request Log</h3>
+    <table><thead><tr><th>Time</th><th>Method</th><th>Path</th><th>User</th><th>PDP</th><th>TraT</th><th>Status</th><th>Latency</th></tr></thead>
+    <tbody id="requests-body"></tbody></table>
+  </div>
+  <div class="card" style="flex:2">
+    <h3>Current Policies</h3>
+    <table><thead><tr><th>ID</th><th>Description</th><th>Role</th><th>Resource</th><th>Action</th><th>Effect</th></tr></thead>
+    <tbody id="policies-body"></tbody></table>
+  </div>
+</div>
+
+<script>
+const BASE = 'http://localhost:8080';
+let sessions = {};
+
+function ts(epoch) {
+  if (!epoch) return '—';
+  return new Date(epoch).toLocaleTimeString();
+}
+function trunc(s, n) { return s && s.length > n ? s.substring(0,n)+'…' : (s||'—'); }
+
+async function api(method, path, body, headers={}) {
+  const opts = { method, headers: {'Content-Type':'application/json',...headers} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(BASE + path, opts);
+  const text = await r.text();
+  try { return { status: r.status, data: JSON.parse(text) }; }
+  catch { return { status: r.status, data: text }; }
+}
+
+function show(label, result) {
+  document.getElementById('response').textContent =
+    label + '\n' + JSON.stringify(result.data, null, 2);
+}
+
+async function createSession(user) {
+  const r = await api('POST', '/gateway/admin/sessions', { userId: user });
+  if (r.data && r.data.sessionId) sessions[user] = r.data.sessionId;
+  show('Create session for ' + user + ':', r);
+}
+
+async function revokeUser(user) {
+  const r = await api('POST', '/gateway/admin/revoke', { userId: user, reason: 'Demo revocation from dashboard' });
+  show('Revoke ' + user + ':', r);
+}
+
+async function createOrder(user) {
+  const sid = sessions[user] || 'auto';
+  const r = await api('POST', '/gateway/orders',
+    { item: 'laptop', quantity: 1 },
+    { 'X-User-Id': user, 'X-Session-Id': sid });
+  show('POST /gateway/orders as ' + user + ':', r);
+}
+
+async function readOrders(user) {
+  const sid = sessions[user] || 'auto';
+  const r = await api('GET', '/gateway/orders', null,
+    { 'X-User-Id': user, 'X-Session-Id': sid });
+  show('GET /gateway/orders as ' + user + ':', r);
+}
+
+async function readInventory(user) {
+  const sid = sessions[user] || 'auto';
+  const r = await api('GET', '/gateway/inventory/laptop', null,
+    { 'X-User-Id': user, 'X-Session-Id': sid });
+  show('GET /gateway/inventory/laptop as ' + user + ':', r);
+}
+
+async function refreshDashboard() {
+  try {
+    const r = await fetch(BASE + '/dashboard/data');
+    const d = await r.json();
+
+    // Stats
+    const reqs = d.requestLog || [];
+    const decisions = d.pdpDecisions || [];
+    const allows = decisions.filter(x => x.decision === 'ALLOW').length;
+    const denies = decisions.filter(x => x.decision === 'DENY').length;
+    const activeSess = (d.activeSessions || []).filter(s => !s.revoked).length;
+
+    document.getElementById('s-total').textContent = reqs.length;
+    document.getElementById('s-allow').textContent = allows;
+    document.getElementById('s-deny').textContent  = denies;
+    document.getElementById('s-sessions').textContent = activeSess;
+
+    // PDP Decisions
+    const db = document.getElementById('decisions-body');
+    db.innerHTML = decisions.slice(0,20).map(d => `
+      <tr class="row-${d.decision?.toLowerCase()}">
+        <td class="ts">${ts(d.timestamp)}</td>
+        <td>${d.userId||'—'}</td>
+        <td>${d.resource||'—'}</td>
+        <td>${d.action||'—'}</td>
+        <td><span class="badge badge-${d.decision?.toLowerCase()}">${d.decision||'—'}</span></td>
+        <td><span class="badge badge-policy">${d.matchedPolicy||'—'}</span></td>
+        <td class="trat-cell">${trunc(d.transactionId,12)}</td>
+      </tr>`).join('');
+
+    // CAEP Events
+    const cf = document.getElementById('caep-feed');
+    cf.innerHTML = (d.caepEvents||[]).slice(0,10).map(e => {
+      const cls = e.eventType==='session-revoked' ? 'caep-revoked'
+                : e.eventType==='device-compliance-change' ? 'caep-device' : 'caep-change';
+      const icon = e.eventType==='session-revoked' ? '🔴'
+                 : e.eventType==='token-claims-change' ? '🟡' : '🟠';
+      return `<div class="caep-entry ${cls}">${icon} ${e.eventType} — ${e.subjectId} <span class="ts">${ts(e.timestamp)}</span><br><small style="color:#64748b">${e.reason||''}</small></div>`;
+    }).join('');
+
+    // Sessions
+    const sb = document.getElementById('sessions-body');
+    sb.innerHTML = (d.activeSessions||[]).map(s => `
+      <tr>
+        <td>${s.userId}</td>
+        <td class="trat-cell">${trunc(s.sessionId,10)}</td>
+        <td><span class="dot ${s.revoked?'dot-red':'dot-green'}"></span>${s.revoked?'<span class="deny">revoked</span>':'<span class="allow">active</span>'}</td>
+      </tr>`).join('');
+
+    // Gateway request log
+    const rb = document.getElementById('requests-body');
+    rb.innerHTML = (d.requestLog||[]).slice(0,20).map(r => `
+      <tr>
+        <td class="ts">${ts(r.timestamp)}</td>
+        <td style="color:#60a5fa">${r.method}</td>
+        <td>${trunc(r.path,30)}</td>
+        <td>${r.userId||'—'}</td>
+        <td><span class="badge badge-${(r.pdpDecision||'').toLowerCase()}">${r.pdpDecision||'—'}</span></td>
+        <td class="trat-cell">${trunc(r.tratToken,16)}</td>
+        <td style="color:${r.responseStatus<400?'#4ade80':'#f87171'}">${r.responseStatus||'—'}</td>
+        <td class="ts">${r.latencyMs}ms</td>
+      </tr>`).join('');
+
+    // Policies
+    const pb = document.getElementById('policies-body');
+    pb.innerHTML = (d.policies||[]).map(p => `
+      <tr>
+        <td><span class="badge badge-policy">${p.id}</span></td>
+        <td title="${p.description}">${trunc(p.description,28)}</td>
+        <td>${p.subjectRole}</td>
+        <td>${p.resourceType}</td>
+        <td>${p.action}</td>
+        <td class="${p.effect==='ALLOW'?'effect-allow':'effect-deny'}">${p.effect}</td>
+      </tr>`).join('');
+
+    document.getElementById('auto-refresh').textContent = '● live';
+    document.getElementById('auto-refresh').style.color = '#4ade80';
+  } catch(e) {
+    document.getElementById('auto-refresh').textContent = '● offline';
+    document.getElementById('auto-refresh').style.color = '#f87171';
+  }
+}
+
+refreshDashboard();
+setInterval(refreshDashboard, 2000);
+</script>
+</body>
+</html>
